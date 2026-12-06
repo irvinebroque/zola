@@ -3,57 +3,99 @@ title = "Cloudflare Workers"
 weight = 60
 +++
 
-Cloudflare is a cloud solutions provider with a huge proprietary content delivery network (CDN). Like Netlify or Vercel, Cloudflare Workers makes the deployment process flexible and easy. You can add a GitHub repo to the service and build & host Zola-based websites after each PR automatically.
+[Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/) hosts static sites directly on Cloudflare's global network. You can deploy your built Zola site from the command line using the [`cf` CLI](https://developers.cloudflare.com/cf/) or connect a Git repository for automatic deployments on every push with [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/).
 
-## Prepare your repo
+## Deploy from the command line
 
-Before creating a Cloudflare Worker you have to add a configuration for [Wrangler](https://developers.cloudflare.com/workers/wrangler/) to build your site when the default command `npx wrangler deploy` is called.
+1. Install the [`cf` CLI](https://developers.cloudflare.com/cf/) (requires Node.js) and sign in:
 
-### Create a build script
+```sh
+npm install --global cf
+cf auth login
+```
 
-First, you'll need a build script that fetches and extracts Zola from GitHub Releases. If your site's repository has submodules, e.g. a theme, performing a submodule update is also necessary since Cloudflare doesn't clone the repo recursively. Let's call the script `build.sh` and add it at the root of the repo.
+2. Build your Zola site (which writes static files to `./public`) and deploy it directly:
+
+```sh
+zola build
+cf deploy ./public
+```
+
+`cf deploy ./public` requires no configuration files and works out of the box in Zola repositories without a `package.json` (you can also run `npx -y cf deploy ./public` without installing `cf` globally). `cf` names the Worker after your project directory or the `name` field in `package.json`.
+
+### Local preview and custom 404 pages
+
+To preview your built assets locally in the Workers runtime or customize routing (such as serving Zola's `public/404.html`), run `cf init .` after `zola build`:
+
+```sh
+zola build
+cf init .
+```
+
+`cf init .` detects the `./public` output directory, adds `cf` as a dev dependency with `"type": "module"` in `package.json`, and generates [`cloudflare.config.ts`](https://developers.cloudflare.com/cf/projects/cloudflare-config/) along with `dev`, `build`, and `deploy` scripts. You can then run:
+
+```sh
+cf dev      # Preview locally in the Workers runtime
+cf deploy   # Deploy ./public to Cloudflare Workers
+```
+
+Remember to run `zola build` before `cf deploy` whenever your site content changes.
+
+To serve Zola's generated `public/404.html` for unmatched routes, add `assets.notFoundHandling` to `cloudflare.config.ts`:
+
+```ts
+import { defineConfig } from "cf/config";
+
+export default defineConfig({
+  worker: {
+    name: "my-zola-site",
+    compatibilityDate: "2026-11-27",
+    observability: {
+      enabled: true,
+    },
+    assets: {
+      notFoundHandling: "404-page",
+    },
+  },
+});
+```
+
+See [Static Site Generation and custom 404 pages](https://developers.cloudflare.com/workers/static-assets/routing/static-site-generation/) for additional routing options such as `htmlHandling`. Once deployed, set `base_url` in `zola.toml` to your custom domain or `*.workers.dev` URL.
+
+## Automatic deploys with Workers Builds
+
+The [Workers Builds image](https://developers.cloudflare.com/workers/ci-cd/builds/build-image/) runs Ubuntu 24.04 (`x86_64`) with Node.js, `curl`, and `git` preinstalled, but does not preinstall Zola.
+
+### 1. Add a build script
+
+Add a `build.sh` script at the root of your repository that downloads Zola from GitHub Releases, updates Git submodules (needed if your theme is a submodule), and builds your site:
 
 ```bash
 #!/usr/bin/env bash
-main() {
-    ZOLA_VERSION=0.22.1
-
-    curl -sLJO "https://github.com/getzola/zola/releases/download/v${ZOLA_VERSION}/zola-v${ZOLA_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
-    tar -xf zola-v${ZOLA_VERSION}-x86_64-unknown-linux-gnu.tar.gz
-
-    git submodule update --init --recursive
-
-    ./zola build
-}
-
 set -euo pipefail
-main "$@"
+
+ZOLA_VERSION="${ZOLA_VERSION:-0.23.6}"
+
+curl -fsSL "https://github.com/getzola/zola/releases/download/v${ZOLA_VERSION}/zola-v${ZOLA_VERSION}-x86_64-unknown-linux-gnu.tar.gz" | tar -xz
+
+git submodule update --init --recursive
+
+./zola build
 ```
 
-### Add the wrangler configuration
+Reading `ZOLA_VERSION` from the environment lets you pin or upgrade Zola in the dashboard without editing `build.sh`.
 
-Second, a `wrangler.toml` (also at the project's root) is used to point Wrangler to the build script and the target directory of the generated site. `name` and `compatibility_date` are required by Wrangler.[^1] Just use your site's name and the current date.
+### 2. Connect your repository
 
-```toml
-name = "blog"
-compatibility_date = "2026-01-22"
+1. Sign in to the [Cloudflare dashboard](https://dash.cloudflare.com/) and go to **Workers & Pages** > **Create application** > **Import a repository**.
+2. Select the GitHub or GitLab repository containing your Zola website.
+3. Configure the build settings:
+   - **Build command**: `bash ./build.sh`
+   - **Deploy command**: `npx cf deploy` if you ran `cf init .` and committed `cloudflare.config.ts` and `package.json`, or `npx -y cf deploy ./public` for a Zola-only repository without `package.json`.
+   - **Preview command** *(optional, for branch/PR previews)*: `npx cf previews deploy` (or `npx -y cf previews deploy ./public`).
+   - **Build variables and secrets** *(optional)*: add `ZOLA_VERSION` (for example, `0.23.6`) to pin a specific Zola version.
+4. Click **Deploy**.
 
-[build]
-command = "bash ./build.sh"
+Your site is now built and deployed automatically on every push. You can attach a custom domain or adjust settings from the Worker's **Settings** tab in the dashboard.
 
-[assets]
-directory = "./public"
-```
-
-## Create a Worker
-
-1. Sign in or create a new Cloudflare account and choose _"Workers and Pages"_ on the nav column
-2. Press the button _"Create a project"_
-3. Select the GitHub or GitLab repo that contains your Zola website and connect it to Cloudflare Workers
-4. Keep the defaults and hit _"Deploy"_
-
-Your website is now built and deployed to Cloudflare's network! You can add a custom domain or modify settings in the Workers dashboard.
-
-You may find more documentation at [Creating a Workers application using the Cloudflare dashboard](https://developers.cloudflare.com/workers/get-started/dashboard/).
-
-[^1]: https://developers.cloudflare.com/workers/wrangler/configuration/#inheritable-keys
+For custom CI pipelines such as GitHub Actions, see [Use `cf` in CI](https://developers.cloudflare.com/cf/ci/) and run `zola build` followed by `npx cf deploy ./public` with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
