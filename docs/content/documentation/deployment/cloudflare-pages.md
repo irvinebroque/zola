@@ -1,6 +1,6 @@
 +++
 title = "Cloudflare Pages"
-weight = 60
+weight = 65
 +++
 
 Cloudflare is a cloud solutions provider with a huge proprietary content delivery network (CDN). Like Netlify or Vercel, Cloudflare Pages makes the deployment process flexible and easy. You can add a GitHub repo to the service and build & host Zola-based websites after each PR automatically.
