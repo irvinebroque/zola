@@ -7,10 +7,10 @@ weight = 60
 
 ## Deploy from the command line
 
-1. Install the [`cf` CLI](https://developers.cloudflare.com/cf/) (requires Node.js) and sign in:
+1. Install the [`cf` CLI](https://developers.cloudflare.com/cf/) (use a current Node.js LTS release) and sign in:
 
 ```sh
-npm install --global cf
+npm install --global cf@latest
 cf auth login
 ```
 
@@ -21,25 +21,20 @@ zola build
 cf deploy ./public
 ```
 
-`cf deploy ./public` requires no configuration files and works out of the box in Zola repositories without a `package.json` (you can also run `npx -y cf deploy ./public` without installing `cf` globally). `cf` names the Worker after your project directory or the `name` field in `package.json`.
+`cf deploy ./public` requires no configuration files and works out of the box in Zola repositories without a `package.json` (you can also run `npx -y cf@latest deploy ./public` without installing `cf` globally). `cf` names the Worker after your project directory or the `name` field in `package.json`.
 
 ### Local preview and custom 404 pages
 
-To preview your built assets locally in the Workers runtime or customize routing (such as serving Zola's `public/404.html`), run `cf init .` after `zola build`:
+Preview your site locally with `zola serve`. To customize routing (such as serving Zola's `public/404.html`), run `cf init .` after `zola build`:
 
 ```sh
 zola build
 cf init .
 ```
 
-`cf init .` detects the `./public` output directory, adds `cf` as a dev dependency with `"type": "module"` in `package.json`, and generates [`cloudflare.config.ts`](https://developers.cloudflare.com/cf/projects/cloudflare-config/) along with `dev`, `build`, and `deploy` scripts. You can then run:
+`cf init .` detects the `./public` output directory, adds `cf` as a dev dependency in `package.json`, and generates [`cloudflare.config.ts`](https://developers.cloudflare.com/cf/projects/cloudflare-config/) and a `deploy` script.
 
-```sh
-cf dev      # Preview locally in the Workers runtime
-cf deploy   # Deploy ./public to Cloudflare Workers
-```
-
-Remember to run `zola build` before `cf deploy` whenever your site content changes.
+Remember to run `zola build` before `cf deploy ./public` whenever your site content changes.
 
 To serve Zola's generated `public/404.html` for unmatched routes, add `assets.notFoundHandling` to `cloudflare.config.ts`:
 
@@ -49,7 +44,7 @@ import { defineConfig } from "cf/config";
 export default defineConfig({
   worker: {
     name: "my-zola-site",
-    compatibilityDate: "2026-11-27",
+    compatibilityDate: "2026-12-08",
     observability: {
       enabled: true,
     },
@@ -60,7 +55,7 @@ export default defineConfig({
 });
 ```
 
-See [Static Site Generation and custom 404 pages](https://developers.cloudflare.com/workers/static-assets/routing/static-site-generation/) for additional routing options such as `htmlHandling`. Once deployed, set `base_url` in `zola.toml` to your custom domain or `*.workers.dev` URL.
+See [Static Site Generation and custom 404 pages](https://developers.cloudflare.com/workers/static-assets/routing/static-site-generation/) for additional routing options such as `htmlHandling`. Set `base_url` in `zola.toml` to your custom domain or `*.workers.dev` URL and rebuild before deploying.
 
 ## Automatic deploys with Workers Builds
 
@@ -87,15 +82,15 @@ Reading `ZOLA_VERSION` from the environment lets you pin or upgrade Zola in the 
 
 ### 2. Connect your repository
 
-1. Sign in to the [Cloudflare dashboard](https://dash.cloudflare.com/) and go to **Workers & Pages** > **Create application** > **Import a repository**.
+1. Sign in to the [Cloudflare dashboard](https://dash.cloudflare.com/) and go to **Workers & Pages** > **Create application**.
 2. Select the GitHub or GitLab repository containing your Zola website.
 3. Configure the build settings:
    - **Build command**: `bash ./build.sh`
-   - **Deploy command**: `npx cf deploy` if you ran `cf init .` and committed `cloudflare.config.ts` and `package.json`, or `npx -y cf deploy ./public` for a Zola-only repository without `package.json`.
-   - **Preview command** *(optional, for branch/PR previews)*: `npx cf previews deploy` (or `npx -y cf previews deploy ./public`).
+   - **Deploy command**: `npx cf deploy ./public` if you committed the files from `cf init .`, or `npx -y cf@latest deploy ./public` for a Zola-only repository without `package.json`.
+   - **Preview command** *(optional, for branch/PR previews)*: `npx cf previews deploy ./public` (or `npx -y cf@latest previews deploy ./public` without a local CLI).
    - **Build variables and secrets** *(optional)*: add `ZOLA_VERSION` (for example, `0.23.6`) to pin a specific Zola version.
-4. Click **Deploy**.
+4. Select **Save and Deploy**.
 
 Your site is now built and deployed automatically on every push. You can attach a custom domain or adjust settings from the Worker's **Settings** tab in the dashboard.
 
-For custom CI pipelines such as GitHub Actions, see [Use `cf` in CI](https://developers.cloudflare.com/cf/ci/) and run `zola build` followed by `npx cf deploy ./public` with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+For custom CI pipelines such as GitHub Actions, see [Use `cf` in CI](https://developers.cloudflare.com/cf/ci/) and run `zola build` followed by `npx -y cf@latest deploy ./public` with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
